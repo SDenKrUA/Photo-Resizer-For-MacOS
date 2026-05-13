@@ -75,18 +75,6 @@ Dropped paths are passed to the helper through a temporary list file so multiple
 If macOS/Finder passes fewer items than the active Finder selection, the app falls back to the current Finder selection and processes all selected items it can read. macOS may ask for permission to let PhotoResize control Finder.
 The helper reports the final selected count and flags duplicates or any unaccounted items so the summary always explains why selected and created counts differ.
 
-## Project Documentation
-
-- `AGENTS.md`: project rules and operational notes for future agents.
-- `docs/ARCHITECTURE.md`: active AppleScript droplet and helper architecture.
-- `docs/TESTING.md`: build, smoke, localization, duplicate, and manual UI checks.
-- `docs/RELEASE.md`: build verification and copying the app to the user's working folder.
-- `docs/CHANGELOG_NOTES.md`: historical context and user preferences.
-
-## Maintainer Notes
-
-The active app is built from `Sources/PhotoResize.applescript` and `Sources/resize.sh`.
-
 ## Release Package
 
 Create a zipped app for GitHub Releases:
