@@ -2,37 +2,45 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+SDK="$(xcrun --sdk macosx --show-sdk-path)"
+BUILD="$ROOT/.build"
+STAGING="$BUILD/PhotoResize.app"
 APP="$ROOT/dist/PhotoResize.app"
-CONTENTS="$APP/Contents"
-RESOURCES="$CONTENTS/Resources"
+SOURCES=("$ROOT"/Sources/*.swift)
+ARCHS=(arm64 x86_64)
 
+if [[ "${1:-}" == "--check" ]]; then
+  for arch in "${ARCHS[@]}"; do
+    xcrun swiftc -swift-version 5 -sdk "$SDK" -target "$arch-apple-macosx12.0" \
+      -parse-as-library -typecheck "${SOURCES[@]}"
+  done
+  echo "Swift typecheck passed: arm64, x86_64 (macOS 12+)"
+  exit 0
+fi
+
+if [[ "$#" -ne 0 ]]; then
+  echo "Usage: ./build.sh [--check]" >&2
+  exit 1
+fi
+
+mkdir -p "$BUILD"
+for arch in "${ARCHS[@]}"; do
+  xcrun swiftc -swift-version 5 -sdk "$SDK" -target "$arch-apple-macosx12.0" \
+    -parse-as-library -O "${SOURCES[@]}" -o "$BUILD/PhotoResize-$arch"
+done
+
+rm -rf "$STAGING"
+mkdir -p "$STAGING/Contents/MacOS" "$STAGING/Contents/Resources"
+xcrun lipo -create "$BUILD/PhotoResize-arm64" "$BUILD/PhotoResize-x86_64" \
+  -output "$STAGING/Contents/MacOS/PhotoResize"
+cp "$ROOT/Info.plist" "$STAGING/Contents/Info.plist"
+xcrun swift "$ROOT/scripts/make-icon.swift" "$BUILD/AppIcon.iconset"
+xcrun iconutil -c icns "$BUILD/AppIcon.iconset" -o "$STAGING/Contents/Resources/AppIcon.icns"
+/usr/bin/plutil -lint "$STAGING/Contents/Info.plist"
+/usr/bin/codesign --force --sign - "$STAGING"
+/usr/bin/codesign --verify --deep --strict "$STAGING"
+
+mkdir -p "$ROOT/dist"
 rm -rf "$APP"
-
-osacompile -o "$APP" "$ROOT/Sources/PhotoResize.applescript"
-
-mkdir -p "$RESOURCES"
-cp "$ROOT/Sources/resize.sh" "$RESOURCES/resize.sh"
-chmod +x "$RESOURCES/resize.sh"
-
-set_or_add_string() {
-  local key="$1"
-  local value="$2"
-  /usr/libexec/PlistBuddy -c "Set :$key $value" "$CONTENTS/Info.plist" 2>/dev/null || \
-    /usr/libexec/PlistBuddy -c "Add :$key string $value" "$CONTENTS/Info.plist"
-}
-
-set_or_add_string "CFBundleIdentifier" "app.photoresize.PhotoResize"
-set_or_add_string "CFBundleName" "PhotoResize"
-set_or_add_string "CFBundleShortVersionString" "1.1"
-set_or_add_string "CFBundleVersion" "2"
-/usr/libexec/PlistBuddy -c "Delete :CFBundleDocumentTypes" "$CONTENTS/Info.plist" 2>/dev/null || true
-/usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes array" "$CONTENTS/Info.plist"
-/usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0 dict" "$CONTENTS/Info.plist"
-/usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:CFBundleTypeName string Dropped Items" "$CONTENTS/Info.plist"
-/usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:CFBundleTypeRole string Viewer" "$CONTENTS/Info.plist"
-/usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes array" "$CONTENTS/Info.plist"
-/usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string public.item" "$CONTENTS/Info.plist"
-/usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:LSHandlerRank string Alternate" "$CONTENTS/Info.plist"
-codesign --force --deep --sign - "$APP" >/dev/null
-
-echo "Built: $APP"
+mv "$STAGING" "$APP"
+echo "Built universal macOS app: $APP"
